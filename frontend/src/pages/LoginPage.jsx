@@ -23,7 +23,7 @@ export default function LoginPage() {
   const { applyAuthenticatedSession, pushToast } = useVault();
 
   const [statusLoading, setStatusLoading] = useState(true);
-  const [initialized, setInitialized] = useState(true);
+  const [statusError, setStatusError] = useState(false);
   const [vaultNameDisplay, setVaultNameDisplay] = useState('SECRET VAULT');
   const [mode, setMode] = useState('login'); // 'login' | 'setup' | 'recover' | 'recovery-saved'
 
@@ -46,16 +46,18 @@ export default function LoginPage() {
   const [copiedKey, setCopiedKey] = useState(false);
 
   const loadStatus = async () => {
+    setStatusLoading(true);
+    setStatusError(false);
     try {
       const res = await api.authStatus();
-      setInitialized(res.initialized);
+      if (typeof res?.initialized !== 'boolean') {
+        throw new Error('Invalid vault status');
+      }
       setVaultNameDisplay(res.vault_name || 'SECRET VAULT');
       setMode(res.initialized ? 'login' : 'setup');
-      if (res.retry_after_seconds > 0) {
-        setRetryAfter(res.retry_after_seconds);
-      }
+      setRetryAfter(res.retry_after_seconds || 0);
     } catch {
-      setError('Cannot reach SECRET VAULT backend server. Ensure the API server and MongoDB are running.');
+      setStatusError(true);
     } finally {
       setStatusLoading(false);
     }
@@ -214,8 +216,8 @@ export default function LoginPage() {
               SECRET VAULT
             </h1>
             <p className="mt-1 text-xs text-slate-400">
-              {mode === 'setup' && 'First launch — create your master secret code'}
-              {mode === 'login' && `${vaultNameDisplay} • Enter secret PIN or password`}
+              {!statusLoading && !statusError && mode === 'setup' && 'First launch — create your master secret code'}
+              {!statusLoading && !statusError && mode === 'login' && `${vaultNameDisplay} • Enter secret PIN or password`}
               {mode === 'recover' && 'Recover vault access using your 24-character key'}
               {mode === 'recovery-saved' && 'Save your one-time emergency recovery key'}
             </p>
@@ -224,6 +226,16 @@ export default function LoginPage() {
           {statusLoading ? (
             <div className="mt-8 flex justify-center py-8">
               <div className="h-7 w-7 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" />
+            </div>
+          ) : statusError ? (
+            <div className="mt-6 space-y-4">
+              <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p>The vault server is unavailable. Sign-in and setup are paused until it reconnects.</p>
+              </div>
+              <button type="button" onClick={loadStatus} className="vault-btn-primary w-full py-3">
+                Retry connection
+              </button>
             </div>
           ) : (
             <AnimatePresence mode="wait">
